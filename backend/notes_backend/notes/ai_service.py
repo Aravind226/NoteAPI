@@ -5,61 +5,128 @@ import requests
 import json
 import time
 
+# --- LLAMA API INTEGRATION: Summarization ---
 def call_llama_summarize_api(content):
-    """
-    Makes a request to the Hugging Face Inference API for summarization.
-    
-    Args:
-        content (str): The long text content of the note to be summarized.
-
-    Returns:
-        str or None: The generated summary string, or None if the API call fails.
-    """
-    # 1. Access variables from settings
     api_url = settings.LLAMA_API_URL
-    api_key = settings.LLAMA_API_KEY
+    model_name = settings.LLAMA_MODEL_NAME
     
-    if not api_key or not api_url:
-        print("ERROR: LLAMA_API_KEY or LLAMA_API_URL is missing in settings.")
+    if not api_url:
+        print("ERROR: LLAMA_API_URL is missing in settings.")
         return None
 
-    # 2. Hugging Face Inference API Payload Format
     payload = {
-        # Prompt the model to only give the summary
-        "inputs": f"Provide a concise, one-sentence summary of the following: {content}",
-        "parameters": {
-            "max_new_tokens": 50,
-            "do_sample": True
+        "model": model_name,
+        "prompt": f"Provide a concise, one-sentence summary of the following note: {content}",
+        "stream": False, 
+        "options": {
+            "num_predict": 50,
+            "temperature": 0.3
         }
     }
     
-    # 3. Authentication Header
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-    }
+    headers = {"Content-Type": "application/json"}
 
     try:
-        # Simulate latency to prevent excessive API calls during rapid testing
-        # time.sleep(0.5) 
-        response = requests.post(api_url, headers=headers, data=json.dumps(payload), timeout=30)
-        response.raise_for_status() 
+        response = requests.post(api_url, headers=headers, data=json.dumps(payload), timeout=90)
         
-        # 4. Extract the summary from the Hugging Face response format
+        if not response.ok:
+            print(f"OLLAMA SUMMARIZE failed with status code: {response.status_code}. Response: {response.text}")
+            return None
+        
         response_data = response.json()
+        summary = response_data.get('response', '').strip()
         
-        summary = response_data[0]['generated_text'].strip()
-        
-        # Cleanup: remove the original prompt that the model may echo back
-        if summary.startswith(payload['inputs']):
-            summary = summary[len(payload['inputs']):].strip()
+        if not summary:
+            return None
             
         return summary
 
     except requests.exceptions.RequestException as e:
-        print(f"LLAMA API Request failed: {e}")
+        print(f"OLLAMA SUMMARIZE Connection Error: {e}")
         return None 
-    except (IndexError, KeyError) as e:
-        print(f"Hugging Face Response parsing failed (unexpected format): {e}")
-        # print(f"Full response: {response.text}") 
+
+
+# --- LLAMA API INTEGRATION: Styling ---
+def call_llama_style_api(content):
+    api_url = settings.LLAMA_API_URL
+    model_name = settings.LLAMA_MODEL_NAME
+    
+    if not api_url:
+        return None
+
+    # Prompt to force model to output ONLY a Tailwind class string
+    system_prompt = "You are a Tailwind CSS class generator. ONLY respond with a single, space-separated string of Tailwind utility classes (e.g., 'bg-red-100 border-red-500 ring-4'). Do not include any other text."
+    
+    payload = {
+        "model": model_name,
+        "system": system_prompt, # Use system prompt to enforce output
+        "prompt": f"Note content: '{content}'. Generate a background color and border style that matches this content's theme.",
+        "stream": False, 
+        "options": {
+            "num_predict": 30, 
+            "temperature": 0.5
+        }
+    }
+    
+    headers = {"Content-Type": "application/json"}
+
+    try:
+        response = requests.post(api_url, headers=headers, data=json.dumps(payload), timeout=90)
+        
+        if not response.ok:
+            print(f"OLLAMA STYLE failed with status code: {response.status_code}. Response: {response.text}")
+            return None
+        
+        response_data = response.json()
+        style_classes = response_data.get('response', '').strip()
+        
+        # Cleanup: sometimes models still add commentary. Keep only the first line/block of classes.
+        style_classes = style_classes.splitlines()[0].strip()
+
+        return style_classes
+
+    except requests.exceptions.RequestException as e:
+        print(f"OLLAMA STYLE Connection Error: {e}")
+        return None 
+
+
+# --- LLAMA API INTEGRATION: Prediction (NEW) ---
+def call_llama_predict_api(prompt_text):
+    """
+    Requests Llama to generate the next few words based on the current text (real-time).
+    """
+    api_url = settings.LLAMA_API_URL
+    model_name = settings.LLAMA_MODEL_NAME
+    
+    if not api_url:
+        return None
+
+    payload = {
+        "model": model_name,
+        "prompt": prompt_text, # The user's current text is the prompt
+        "stream": False, 
+        "options": {
+            "num_predict": 10, # Predict only a few words (10 tokens)
+            "temperature": 0.9, 
+            # Stop generation at a newline or period to keep prediction concise
+            "stop": ["\n", "."], 
+        }
+    }
+    
+    headers = {"Content-Type": "application/json"}
+
+    try:
+        # Short timeout is acceptable as this is real-time
+        response = requests.post(api_url, headers=headers, data=json.dumps(payload), timeout=5) 
+        
+        if not response.ok:
+            return None
+        
+        response_data = response.json()
+        prediction = response_data.get('response', '').strip()
+        
+        return prediction
+
+    except requests.exceptions.RequestException as e:
+        # Silence connection errors for this real-time feature
         return None

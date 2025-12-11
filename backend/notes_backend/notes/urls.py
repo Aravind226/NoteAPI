@@ -1,12 +1,16 @@
 # notes/urls.py
 
 from rest_framework.routers import DefaultRouter
-from .views import NoteViewSet
+from django.urls import path # NEW IMPORT
+from .views import NoteViewSet, predict_text # UPDATED IMPORT
 
-# Create a router instance
 router = DefaultRouter()
-# Register the NoteViewSet with the base URL 'notes'
-# This creates routes like /notes/, /notes/1/, etc.
+# Register the ViewSet, which handles /api/notes/, /api/notes/1/, /api/notes/1/summarize/, /api/notes/1/style/
 router.register(r'notes', NoteViewSet, basename='note')
 
-urlpatterns = router.urls
+# Add the non-ViewSet URL path for prediction
+urlpatterns = [
+    # Maps to /api/predict/
+    path('predict/', predict_text, name='predict_text'), 
+    *router.urls # Includes all the ViewSet routes
+]

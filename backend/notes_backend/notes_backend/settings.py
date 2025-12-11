@@ -130,3 +130,4 @@ CORS_ALLOW_ALL_ORIGINS = True
 
 LLAMA_API_KEY = os.environ.get('LLAMA_API_KEY')
 LLAMA_API_URL = os.environ.get('LLAMA_API_URL')
+LLAMA_MODEL_NAME = os.environ.get('LLAMA_MODE_NAME', 'llama3')
